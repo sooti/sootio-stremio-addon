@@ -34,7 +34,6 @@ import { obfuscateSensitive } from './lib/common/torrent-utils.js';
 import { getManifest } from './lib/util/manifest.js';
 import landingTemplate from './lib/util/landingTemplate.js';
 import fetch from 'node-fetch';
-import debridProxyManager from './lib/util/debrid-proxy.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -485,6 +484,7 @@ app.get('/manifest-no-catalogs.json', (req, res) => {
     const manifest = getManifest({}, true);
     res.json(manifest);
 });
+
 
 // Track active Usenet streams: nzoId -> { lastAccess, streamCount, config, videoFilePath, usenetConfig }
 const ACTIVE_USENET_STREAMS = new Map();
