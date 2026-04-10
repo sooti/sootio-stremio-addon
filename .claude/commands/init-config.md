@@ -95,7 +95,6 @@ List the main ones:
 - `4KHDHUB_ENABLED` — 4KHDHub (high quality, many links)
 - `MKVDRAMA_ENABLED` — MKVDrama (Asian dramas, requires FlareSolverr)
 - `MKVCINEMAS_ENABLED` — MKVCinemas (Bollywood + Hollywood)
-- `NETFLIXMIRROR_ENABLED` — NetflixMirror
 - `HDHUB4U_ENABLED` — HDHub4u
 
 Default recommendation: enable 4KHDHub if they want HTTP streams.

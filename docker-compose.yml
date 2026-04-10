@@ -8,7 +8,7 @@ services:
     image: sootio
     container_name: sootio
     ports:
-      - "55774:55774"
+      - "55771:55771"
     volumes:
       - sootio-data:/app/data  # Persist SQLite cache data
     networks:
@@ -18,9 +18,10 @@ services:
     environment:
       - NODE_ENV=production
       - LOG_LEVEL=error
-      - MAX_WORKERS=4
+      - MAX_WORKERS=6
+      - MIN_WORKERS=1
+      - OVERLOAD_LAG_THRESHOLD=5000
       - POSTGRES_POOL_SIZE=10
-      - MKVDRAMA_DIRECT_PROXY_URL=socks5h://100.104.177.44:1080
     deploy:
       resources:
         limits:

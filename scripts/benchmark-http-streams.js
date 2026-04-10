@@ -23,8 +23,6 @@ import { getCineDozeStreams } from '../lib/http-streams/providers/cinedoze/strea
 import { getMalluMvStreams } from '../lib/http-streams/providers/mallumv/streams.js';
 import { getXDMoviesStreams } from '../lib/http-streams/providers/xdmovies/streams.js';
 import { getVixSrcStreams } from '../lib/http-streams/providers/vixsrc/streams.js';
-import { getNetflixMirrorStreams } from '../lib/http-streams/providers/netflixmirror/streams.js';
-
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const BASELINE_PATH = path.join(__dirname, '.benchmark-baseline.json');
 
@@ -56,7 +54,6 @@ const PROVIDERS = [
   { name: 'MalluMv',        fn: getMalluMvStreams,         tests: ['movie'] },
   { name: 'XDMovies',       fn: getXDMoviesStreams,        tests: ['movie'] },
   { name: 'VixSrc',         fn: getVixSrcStreams,          tests: ['movie', 'series'] },
-  { name: 'NetflixMirror',  fn: getNetflixMirrorStreams,   tests: ['movie'] },
 ];
 
 async function benchmarkProvider(provider, content) {
