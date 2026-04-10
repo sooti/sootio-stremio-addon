@@ -35,6 +35,7 @@ import { getManifest } from './lib/util/manifest.js';
 import landingTemplate from './lib/util/landingTemplate.js';
 import fetch from 'node-fetch';
 import debridProxyManager from './lib/util/debrid-proxy.js';
+import { spawn } from 'child_process';
 
 const execFileAsync = promisify(execFile);
 
@@ -479,6 +480,48 @@ app.get('/', (req, res) => {
 app.get('/configure', async (req, res) => {
     const manifest = getManifest({}, true);
     res.send(await landingTemplate(manifest, {}));
+});
+
+// HTTP Streams Health Check Dashboard
+app.get('/health', (req, res) => {
+    try {
+        const dashboardPath = path.join(path.dirname(fileURLToPath(import.meta.url)), 'scripts', 'health-dashboard.html');
+        const html = fs.readFileSync(dashboardPath, 'utf8');
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.send(html);
+    } catch (err) {
+        res.status(500).json({ error: 'Dashboard not found', message: err.message });
+    }
+});
+
+// HTTP Streams Status (Markdown)
+app.get('/http-streams-status', (req, res) => {
+    try {
+        const statusPath = '/http-streams-status';
+        if (!fs.existsSync(statusPath)) {
+            return res.status(404).json({ error: 'Health check has not run yet' });
+        }
+        const content = fs.readFileSync(statusPath, 'utf8');
+        res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+        res.send(content);
+    } catch (err) {
+        res.status(500).json({ error: 'Failed to read status', message: err.message });
+    }
+});
+
+// HTTP Streams Status (JSON)
+app.get('/http-streams-status.json', (req, res) => {
+    try {
+        const statusPath = '/http-streams-status.json';
+        if (!fs.existsSync(statusPath)) {
+            return res.status(404).json({ error: 'Health check has not run yet' });
+        }
+        const content = fs.readFileSync(statusPath, 'utf8');
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.send(content);
+    } catch (err) {
+        res.status(500).json({ error: 'Failed to read status', message: err.message });
+    }
 });
 
 app.get('/manifest-no-catalogs.json', (req, res) => {
@@ -3467,6 +3510,43 @@ const PORT = process.env.PORT || 7000;  // Consistent port definition
 
 let server = null;
 
+/**
+ * Run HTTP streams health check in background on startup
+ * Generates status report to /http-streams-status and /http-streams-status.json
+ */
+function runHealthCheckOnStartup() {
+    // Run in background using spawn to avoid blocking
+    const __filename = fileURLToPath(import.meta.url);
+    const healthCheckScript = path.join(path.dirname(__filename), 'scripts', 'test-http-streams-status.mjs');
+
+    const child = spawn('node', [healthCheckScript], {
+        detached: true,
+        stdio: ['ignore', 'pipe', 'pipe']
+    });
+
+    // Log health check progress
+    let output = '';
+    child.stdout?.on('data', (data) => {
+        const lines = data.toString().split('\n').filter(l => l.includes('[HTTP-HEALTH]'));
+        if (lines.length > 0) {
+            console.log('[STARTUP] Health check:', lines[0]);
+            output += data;
+        }
+    });
+
+    child.stderr?.on('data', (data) => {
+        const str = data.toString();
+        if (str.includes('[HTTP-HEALTH]')) {
+            console.log('[STARTUP] Health check:', str.trim());
+        }
+    });
+
+    // Don't wait for it, let it run in background
+    child.unref();
+
+    console.log('[STARTUP] HTTP streams health check started in background');
+}
+
 // Check if we're running directly (not being imported by cluster)
 // For standalone mode, start the server directly
 if (import.meta.url === `file://${__filename}`) {
@@ -3489,9 +3569,11 @@ if (import.meta.url === `file://${__filename}`) {
         }
     });
     memoryMonitor.startMonitoring();
-    
+
     server = app.listen(PORT, HOST, () => {
         console.log('HTTP server listening on port: ' + server.address().port);
+        // Run HTTP streams health check in background on startup
+        runHealthCheckOnStartup();
     });
     applyHttpServerTuning(server);
     
