@@ -1,42 +1,74 @@
-# Use an official Node.js Alpine image
-FROM node:20-alpine3.21
+FROM node:20-bookworm-slim
 
-# Set working directory inside container
 WORKDIR /app
 
-# Install git, build tools, and Chromium for Puppeteer stealth browser (BTDigg)
-RUN apk add --no-cache \
-    git \
+# System deps: build tools, sqlite, fonts, Chrome runtime libs, xvfb for headed Chrome.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
     curl \
+    git \
+    gnupg \
+    wget \
     python3 \
     make \
     g++ \
-    sqlite \
-    sqlite-dev \
-    chromium \
-    nss \
-    freetype \
-    harfbuzz \
-    ca-certificates \
-    ttf-freefont
+    build-essential \
+    libsqlite3-dev \
+    xvfb \
+    xauth \
+    fonts-liberation \
+    fonts-noto-color-emoji \
+    fonts-unifont \
+    libnss3 \
+    libatk1.0-0 \
+    libatk-bridge2.0-0 \
+    libcups2 \
+    libdrm2 \
+    libxkbcommon0 \
+    libxcomposite1 \
+    libxdamage1 \
+    libxfixes3 \
+    libxrandr2 \
+    libgbm1 \
+    libgtk-3-0 \
+    libasound2 \
+    libpango-1.0-0 \
+    libpangocairo-1.0-0 \
+    libcairo2 \
+    libx11-6 \
+    libxcb1 \
+    libxext6 \
+    libxi6 \
+    libxtst6 \
+ && rm -rf /var/lib/apt/lists/*
 
-# Tell Puppeteer to skip downloading its own Chromium (incompatible with Alpine/musl)
-# and use the system-installed one instead
+# Google Chrome stable (patchright CF bypass relies on real-Chrome fingerprint).
+RUN install -d -m 0755 /etc/apt/keyrings \
+ && curl -fsSL https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor -o /etc/apt/keyrings/google-chrome.gpg \
+ && echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/google-chrome.gpg] http://dl.google.com/linux/chrome/deb/ stable main" > /etc/apt/sources.list.d/google-chrome.list \
+ && apt-get update && apt-get install -y --no-install-recommends google-chrome-stable \
+ && rm -rf /var/lib/apt/lists/*
+
+# Puppeteer should use system Chrome, not its bundled binary.
 ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
-ENV CHROMIUM_PATH=/usr/bin/chromium-browser
+ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+ENV CHROMIUM_PATH=/usr/bin/google-chrome
 
-# Copy only dependency files first (better layer caching)
 COPY package*.json ./
 COPY pnpm-lock.yaml ./
 
-# Install pnpm and then dependencies
 RUN npm install -g pnpm@9 && pnpm install --no-frozen-lockfile
 
-# Copy rest of the project files
 COPY . .
 
-# Expose app port (keep whatever your app actually listens on)
 EXPOSE 55771
 
-# Start the dev / app server
+# Entrypoint starts Xvfb on :99 then execs the node cluster. The in-process
+# patchright browser (shared across viewcrate) attaches to this
+# display. Cluster workers inherit DISPLAY from the parent.
+COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh
+
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 CMD ["npm", "run", "start"]
