@@ -110,3 +110,8 @@ data/
 .lib/data/
 *.backup
 *.broken
+
+# Local AI/agent workspace files
+.wolf/
+.claude/
+CLAUDE.md
