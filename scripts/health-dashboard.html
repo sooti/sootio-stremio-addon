@@ -282,7 +282,7 @@
             let html = `
                 <div class="summary">
                     <div class="summary-card success">
-                        <h3>✅ Working</h3>
+                        <h3>✅ Working (206)</h3>
                         <div class="value">${working}</div>
                         <div class="label">of ${summary.total} providers</div>
                     </div>
@@ -313,10 +313,11 @@
             });
 
             sorted.forEach(provider => {
-                const { name, status, streams, error } = provider;
+                const { name, status, streams, error, testContent, elapsedMs } = provider;
                 const statusBadge = status === 'working' ? '✅ Working' :
                                    status === 'no-content' ? '⚠️ No Content' :
                                    '❌ Failed';
+                const time = elapsedMs < 1000 ? `${elapsedMs}ms` : `${(elapsedMs / 1000).toFixed(1)}s`;
 
                 html += `
                     <div class="provider-card ${status}">
@@ -325,10 +326,11 @@
                             <span class="provider-badge badge ${status}">${statusBadge}</span>
                         </div>
                         <div class="provider-info">
-                            ${status === 'working' ? `Streams found: <strong>${streams}</strong>` :
-                              status === 'no-content' ? 'Content not indexed' :
-                              'Provider error'}
+                            ${status === 'working' ? `Streams found: <strong>${streams}</strong> &middot; ${time}` :
+                              status === 'no-content' ? `No streams returned &middot; ${time}` :
+                              `${(error || '').includes('No HTTP 206') ? 'No 206-verified stream' : 'Provider error'} &middot; ${time}`}
                         </div>
+                        ${testContent ? `<div class="provider-info" style="margin-top:4px;color:#999;font-size:0.8em">Test: ${escapeHtml(testContent)}</div>` : ''}
                         ${error ? `<div class="provider-error">${escapeHtml(error)}</div>` : ''}
                     </div>
                 `;
