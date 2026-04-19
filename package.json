@@ -10,8 +10,6 @@
 		"standalone:dev": "LOG_LEVEL=debug node --max-old-space-size=2048 --expose-gc server.js",
 		"dev": "LOG_LEVEL=debug NODE_OPTIONS=\"--max-old-space-size=2048 --expose-gc\" nodemon server.js",
 		"test": "node --max-old-space-size=2048 --expose-gc node_modules/.bin/jest",
-		"test:e2e:mkvdrama": "node tests/mkvdrama-e2e-benchmark.js",
-		"bench:mkvdrama": "node scripts/benchmark-mkvdrama-e2e.js",
 		"build:logo": "node scripts/generate-logo.js"
 	},
 	"author": "Sooti",

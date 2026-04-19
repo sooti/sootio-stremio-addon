@@ -9,7 +9,6 @@ import { getCineDozeStreams } from '../lib/http-streams.js';
 import { get4KHDHubStreams } from '../lib/http-streams.js';
 import { getHDHub4uStreams } from '../lib/http-streams.js';
 import { getMKVCinemasStreams } from '../lib/http-streams.js';
-import { getXDMoviesStreams } from '../lib/http-streams.js';
 import { getVixSrcStreams } from '../lib/http-streams.js';
 import { getMalluMvStreams } from '../lib/http-streams.js';
 import { getMoviesModStreams } from '../lib/http-streams.js';
@@ -64,14 +63,6 @@ const PROVIDERS = [
     fn: getMKVCinemasStreams,
     testId: 'tt3566834',       // A Minecraft Movie (2025)
     testTitle: 'A Minecraft Movie',
-    idType: 'imdb',
-    type: 'movie',
-  },
-  {
-    name: 'XDMovies',
-    fn: getXDMoviesStreams,
-    testId: 'tt0816692',       // Interstellar (2014) — uses IMDB natively
-    testTitle: 'Interstellar',
     idType: 'imdb',
     type: 'movie',
   },

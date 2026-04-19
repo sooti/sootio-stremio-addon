@@ -53,7 +53,7 @@ async function main() {
     console.log('2. npm run dev  (start the server in another terminal)');
     console.log('3. node scripts/e2e-http-provider-206.js\n');
 
-    console.log('Providers to test (excluding mkvdrama):');
+    console.log('Providers to test:');
     const providers = [
         '4KHDHub',
         'AnimeFlixStreams',
@@ -64,8 +64,7 @@ async function main() {
         'MKVCinemas',
         'MoviesLeech',
         'MoviesMod',
-        'VixSrc',
-        'XDMovies'
+        'VixSrc'
     ];
 
     providers.forEach((p, i) => {
