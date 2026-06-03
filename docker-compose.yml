@@ -18,10 +18,20 @@ services:
     environment:
       - NODE_ENV=production
       - LOG_LEVEL=error
-      - MAX_WORKERS=12
-      - MIN_WORKERS=1
+      - MAX_WORKERS=6
+      - MIN_WORKERS=4
       - OVERLOAD_LAG_THRESHOLD=5000
-      - POSTGRES_POOL_SIZE=10
+      # Total PG conns = POOL_SIZE × MAX_WORKERS. Remote max_connections=100.
+      # 6 × 6 = 36 (was 10×6=60, which exhausted the pool under load → 5s connect timeouts).
+      - POSTGRES_POOL_SIZE=6
+      - POSTGRES_IDLE_TIMEOUT_MS=10000
+      # Match thresholds to --max-old-space-size=2048 so monitor doesn't spam logs constantly
+      - MEMORY_RSS_THRESHOLD=1800000000
+      - MEMORY_HEAP_THRESHOLD=1500000000
+      - MEMORY_CHECK_INTERVAL=120000
+      # MoviesDrive: 1 retry already default; circuit-breaker handles persistent outages
+      - MOVIESDRIVE_BREAKER_FAILS=5
+      - MOVIESDRIVE_BREAKER_COOLDOWN_MS=300000
     deploy:
       resources:
         limits:
