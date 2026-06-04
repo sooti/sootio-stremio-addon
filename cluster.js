@@ -3,6 +3,7 @@
 import 'dotenv/config';
 import cluster from 'cluster';
 import os from 'os';
+import fs from 'fs';
 import { overrideConsole } from './lib/util/logger.js';
 import { memoryMonitor } from './lib/util/memory-monitor.js';
 
@@ -63,6 +64,26 @@ if (cluster.isMaster) {
     const MAX_RESTARTS_PER_WINDOW = 5;
     const RESTART_BACKOFF_MS = 2000; // Base backoff delay
 
+    // Memory-based worker recycling. Workers slowly creep to their heap cap under
+    // sustained load (hung in-flight upstream work that GC can't reclaim); once all
+    // workers pin at the cap the host swaps and goes unreachable. Recycle a worker
+    // before it gets there. pids in this set are killed on purpose, so the exit
+    // handler must NOT treat them as crashes.
+    const recyclingPids = new Set();
+    const WORKER_MAX_RSS_MB = parseInt(process.env.WORKER_MAX_RSS_MB, 10) || 1700;
+    const WORKER_RSS_CHECK_INTERVAL_MS = parseInt(process.env.WORKER_RSS_CHECK_INTERVAL_MS, 10) || 60000;
+
+    // Read a process's resident set size (MB) from /proc. Linux-only; returns null elsewhere.
+    const readRssMb = (pid) => {
+        try {
+            const status = fs.readFileSync(`/proc/${pid}/status`, 'utf8');
+            const m = status.match(/^VmRSS:\s+(\d+)\s+kB/m);
+            return m ? Math.round(Number(m[1]) / 1024) : null;
+        } catch {
+            return null;
+        }
+    };
+
     // Fork workers with staggered startup to reduce initial load spike
     const STAGGER_DELAY_MS = 50;
     let workersStarted = 0;
@@ -83,6 +104,14 @@ if (cluster.isMaster) {
     cluster.on('exit', (worker, code, signal) => {
         const pid = worker.process.pid;
         const now = Date.now();
+
+        // Intentional memory recycle — refork immediately, don't count as a crash.
+        if (recyclingPids.has(pid)) {
+            recyclingPids.delete(pid);
+            console.log(`Worker ${pid} recycled for memory; forking replacement`);
+            setTimeout(() => cluster.fork(), 100);
+            return;
+        }
 
         console.log(`Worker ${pid} exited (code: ${code}, signal: ${signal})`);
 
@@ -121,6 +150,43 @@ if (cluster.isMaster) {
             }
         }
     });
+
+    // Periodically recycle the single most-bloated worker over the RSS ceiling.
+    // One at a time so capacity isn't dropped all at once; SIGTERM triggers the
+    // worker's graceful shutdown (drains in-flight, closes sqlite/server).
+    const memoryRecycleTimer = setInterval(() => {
+        const live = Object.values(cluster.workers).filter(w => w && !w.isDead() && !recyclingPids.has(w.process.pid));
+        // Keep at least MIN_WORKERS serving; never recycle if it would drop below.
+        if (live.length <= envMinWorkers) return;
+
+        let worst = null;
+        let worstRss = 0;
+        for (const w of live) {
+            const rss = readRssMb(w.process.pid);
+            if (rss != null && rss > worstRss) {
+                worst = w;
+                worstRss = rss;
+            }
+        }
+
+        if (worst && worstRss >= WORKER_MAX_RSS_MB) {
+            const pid = worst.process.pid;
+            console.log(`[RECYCLE] Worker ${pid} RSS ${worstRss}MB >= ${WORKER_MAX_RSS_MB}MB ceiling — recycling`);
+            recyclingPids.add(pid);
+            try {
+                worst.process.kill('SIGTERM');
+            } catch {
+                recyclingPids.delete(pid);
+            }
+            // Safety: if it ignores SIGTERM, force-kill (graceful path self-exits at 5s).
+            setTimeout(() => {
+                if (recyclingPids.has(pid) && cluster.workers[worst.id] && !worst.isDead()) {
+                    try { worst.process.kill('SIGKILL'); } catch { /* already gone */ }
+                }
+            }, 8000).unref();
+        }
+    }, WORKER_RSS_CHECK_INTERVAL_MS);
+    memoryRecycleTimer.unref();
 
     // Graceful shutdown
     process.on('SIGINT', () => {

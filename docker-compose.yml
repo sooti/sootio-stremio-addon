@@ -22,9 +22,14 @@ services:
       - MIN_WORKERS=4
       - OVERLOAD_LAG_THRESHOLD=5000
       # Total PG conns = POOL_SIZE × MAX_WORKERS. Remote max_connections=100.
-      # 6 × 6 = 36 (was 10×6=60, which exhausted the pool under load → 5s connect timeouts).
-      - POSTGRES_POOL_SIZE=6
+      # 8 × 6 = 48 (was 10×6=60 which exhausted the cap; 6 was too tight → connect
+      # timeouts under sustained load). 48 leaves headroom for bursts + other clients.
+      - POSTGRES_POOL_SIZE=8
       - POSTGRES_IDLE_TIMEOUT_MS=10000
+      # Recycle a worker before it pins at its heap cap and drives the host into swap.
+      # max-old-space-size=1536 (package.json) → recycle at 1700MB RSS (heap + native).
+      - WORKER_MAX_RSS_MB=1700
+      - WORKER_RSS_CHECK_INTERVAL_MS=60000
       # Match thresholds to --max-old-space-size=2048 so monitor doesn't spam logs constantly
       - MEMORY_RSS_THRESHOLD=1800000000
       - MEMORY_HEAP_THRESHOLD=1500000000
