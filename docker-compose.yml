@@ -18,8 +18,14 @@ services:
     environment:
       - NODE_ENV=production
       - LOG_LEVEL=error
-      - MAX_WORKERS=6
-      - MIN_WORKERS=4
+      # 8-core box is shared with stremthru, flaresolverr, warp + proxies and local
+      # postgres. 6 workers oversubscribed it (load ~16). 4 frees ~2 cores for the
+      # rest. MIN must stay below MAX so the memory-recycle has headroom to fire.
+      - MAX_WORKERS=4
+      - MIN_WORKERS=3
+      # Default was numCPUs*8=64 libuv threads/worker → ~44k ctx-switches/s. 32 is
+      # ample for DNS/fs/crypto and cuts contention with the co-located services.
+      - UV_THREADPOOL_SIZE=32
       - OVERLOAD_LAG_THRESHOLD=5000
       # Total PG conns = POOL_SIZE × MAX_WORKERS. Remote max_connections=100.
       # 8 × 6 = 48 (was 10×6=60 which exhausted the cap; 6 was too tight → connect
