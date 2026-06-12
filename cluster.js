@@ -4,11 +4,26 @@ import 'dotenv/config';
 import cluster from 'cluster';
 import os from 'os';
 import fs from 'fs';
+import http from 'http';
+import https from 'https';
 import { overrideConsole } from './lib/util/logger.js';
 import { memoryMonitor } from './lib/util/memory-monitor.js';
 
 // Override console to respect LOG_LEVEL environment variable
 overrideConsole();
+
+// Reuse outbound TCP/TLS connections. Node's default global agents have
+// keepAlive:false, so every direct (non-proxied) request — high-volume Cinemeta
+// metadata, direct debrid APIs, direct scrapers — paid a fresh TLS handshake.
+// Profiling a busy worker showed ~14% of CPU in ssl.onhandshakedone +
+// getPeerCertificate. Bounded free-socket pools keep idle connections to the many
+// scraper hosts from accumulating (the reason home-media.js had disabled keepAlive).
+const HTTP_MAX_FREE_SOCKETS = parseInt(process.env.HTTP_MAX_FREE_SOCKETS, 10) || 64;
+for (const agent of [http.globalAgent, https.globalAgent]) {
+    agent.keepAlive = true;
+    agent.keepAliveMsecs = 1000;
+    agent.maxFreeSockets = HTTP_MAX_FREE_SOCKETS;
+}
 
 // CRITICAL: Global error handlers to prevent memory leaks from unhandled errors
 process.on('unhandledRejection', (reason, promise) => {
