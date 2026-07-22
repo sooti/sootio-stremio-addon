@@ -4,7 +4,7 @@
 	"description": "Stremio Addon to search downloads and torrents in debrid services",
 	"main": "server.js",
 	"scripts": {
-		"start": "node --max-old-space-size=1536 --expose-gc cluster.js",
+		"start": "node --max-old-space-size=1536 --max-semi-space-size=64 --expose-gc cluster.js",
 		"start:dev": "LOG_LEVEL=debug node --max-old-space-size=2048 --expose-gc cluster.js",
 		"standalone": "node --max-old-space-size=12000 --expose-gc server.js",
 		"standalone:dev": "LOG_LEVEL=debug node --max-old-space-size=2048 --expose-gc server.js",

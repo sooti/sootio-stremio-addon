@@ -48,10 +48,16 @@ services:
       - POSTGRES_POOL_SIZE=8
       - POSTGRES_IDLE_TIMEOUT_MS=10000
       # Recycle a worker before it pins at its heap cap and drives the host into swap.
-      # max-old-space-size=1536 (package.json) → recycle at 1700MB RSS (heap + native).
-      - WORKER_MAX_RSS_MB=1700
+      # max-old-space-size=1536 + max-semi-space-size=64 (≈128MB young gen) + native
+      # ≈ 1850MB legitimate peak — a 1700 ceiling recycled healthy workers every ~10min,
+      # discarding warm fuse/PTT caches and keeping CPU pinned at cold-cache cost.
+      # NOTE (2026-07-18): raising to 2560/128 was TRIED and REVERTED — in-memory caches
+      # grow to fill any heap, and the doubled semi-space DOUBLED scavenge CPU
+      # (7.4%→14.7% of worker CPU; high-survival allocation profile). Don't re-raise
+      # without profiling scavenge share first.
+      - WORKER_MAX_RSS_MB=1900
       - WORKER_RSS_CHECK_INTERVAL_MS=60000
-      # Match thresholds to --max-old-space-size=2048 so monitor doesn't spam logs constantly
+      # Match thresholds to --max-old-space-size=1536 so monitor doesn't spam logs constantly
       - MEMORY_RSS_THRESHOLD=1800000000
       - MEMORY_HEAP_THRESHOLD=1500000000
       - MEMORY_CHECK_INTERVAL=120000
