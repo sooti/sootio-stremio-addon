@@ -12,6 +12,7 @@ import { getMKVCinemasStreams } from '../lib/http-streams/providers/mkvcinemas/s
 import { getMoviesLeechStreams } from '../lib/http-streams/providers/moviesleech/streams.js';
 import { getMoviesModStreams } from '../lib/http-streams/providers/moviesmod/streams.js';
 import { getVixSrcStreams } from '../lib/http-streams/providers/vixsrc/streams.js';
+import { getMkvBaseStreams } from '../lib/http-streams/providers/mkvbase/streams.js';
 import { resolveHttpStreamUrl } from '../lib/http-streams/resolvers/http-resolver.js';
 import { validateSeekableUrl } from '../lib/http-streams/utils/validation.js';
 import { makeRequest } from '../lib/http-streams/utils/http.js';
@@ -195,7 +196,8 @@ async function main() {
         { name: 'MKVCinemas', fn: getMKVCinemasStreams, useImdbId: false, hasConfigParam: true },
         { name: 'MoviesLeech', fn: getMoviesLeechStreams, useImdbId: false, hasConfigParam: true },
         { name: 'MoviesMod', fn: getMoviesModStreams, useImdbId: false, hasConfigParam: true },
-        { name: 'VixSrc', fn: getVixSrcStreams, useImdbId: false, hasConfigParam: false }
+        { name: 'VixSrc', fn: getVixSrcStreams, useImdbId: false, hasConfigParam: false },
+        { name: 'MkvBase', fn: getMkvBaseStreams, useImdbId: false, hasConfigParam: true }
     ];
 
     console.log(`\n\n========================================\n  Testing ${providers.length} HTTP Stream Providers\n========================================\n`);
