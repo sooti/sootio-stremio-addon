@@ -6,6 +6,7 @@ import os from 'os';
 import fs from 'fs';
 import http from 'http';
 import https from 'https';
+import { setGlobalDispatcher, Agent as UndiciAgent } from 'undici';
 import { overrideConsole } from './lib/util/logger.js';
 import { memoryMonitor } from './lib/util/memory-monitor.js';
 
@@ -24,6 +25,16 @@ for (const agent of [http.globalAgent, https.globalAgent]) {
     agent.keepAliveMsecs = 1000;
     agent.maxFreeSockets = HTTP_MAX_FREE_SOCKETS;
 }
+
+// Native fetch (all of lib/http-streams) goes through undici, not the agents above,
+// and undici's default keepAliveTimeout is only 4s — idle sockets to scraper hosts
+// die between requests and every search pays fresh TCP+TLS. setGlobalDispatcher
+// registers via Symbol.for, so the npm undici copy configures built-in fetch too.
+setGlobalDispatcher(new UndiciAgent({
+    keepAliveTimeout: parseInt(process.env.UNDICI_KEEPALIVE_MS, 10) || 30_000,
+    keepAliveMaxTimeout: 60_000,
+    connections: parseInt(process.env.UNDICI_CONNECTIONS_PER_ORIGIN, 10) || 64,
+}));
 
 // CRITICAL: Global error handlers to prevent memory leaks from unhandled errors
 process.on('unhandledRejection', (reason, promise) => {
