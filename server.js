@@ -954,7 +954,10 @@ app.get('/resolve/:debridProvider/:debridApiKey/:url', resolveRateLimiter, async
 // This endpoint provides lazy resolution - decrypts URLs only when user selects a stream
 app.get('/resolve/httpstreaming/:url', resolveRateLimiter, async (req, res) => {
     const { url } = req.params;
-    const decodedUrl = decodeURIComponent(url);
+    // Express already URL-decoded `req.params.url` once. Decoding again breaks URLs
+    // that legitimately contain encoded reserved chars in a nested query param
+    // (e.g. 111477 bulk `?u=<encoded-inner>` where the inner path has %26 for `&`).
+    const decodedUrl = url;
     const isUHDMoviesUrl = decodedUrl.includes('driveleech') ||
         decodedUrl.includes('driveseed') ||
         decodedUrl.includes('tech.unblockedgames.world') ||
