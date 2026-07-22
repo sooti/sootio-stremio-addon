@@ -76,6 +76,37 @@ services:
         max-file: "3"
     restart: always
 
+  # Tor-based rotating HTTP proxy, used only by MkvBase as a last-resort fallback
+  # when both direct access and the shared SOCKS proxy get rate-limited/blocked by
+  # mkvbase.site. Runs N Tor circuits behind a local load-balancer and rotates all
+  # of them periodically, so repeated requests present different exit IPs over time.
+  # Custom-built (docker/mkvbase-tor-proxy/) rather than pulling mattes/rotating-proxy:
+  # that image ships Tor 0.2.9.9 (~2017), which the real Tor network now rejects
+  # outright at bootstrap ("missing protocols: FlowCtrl=1") — confirmed directly,
+  # not a config issue. This uses current Debian's tor/privoxy/haproxy packages.
+  # Deliberately kept separate from the main app's shared proxy: Tor exit latency
+  # is high/variable and this container is scoped to one low-volume provider, not
+  # the general request path.
+  mkvbase-tor-proxy:
+    build:
+      context: ./docker/mkvbase-tor-proxy
+    image: mkvbase-tor-proxy
+    container_name: mkvbase-tor-proxy
+    environment:
+      # Default is 10 in the original project — that's a lot of Tor daemons for a
+      # fallback used by one low-volume provider on an already resource-constrained
+      # box. 4 still gives real IP rotation without the full footprint.
+      - tors=4
+      - rotate_interval=60
+    networks:
+      - sootio-network
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "2"
+
   # Cache database. Managed by compose so restarts are ordered (see
   # app.depends_on) — an app that boots before postgres accepts connections
   # serves every search down the full-scrape cold-cache path. Credentials come
