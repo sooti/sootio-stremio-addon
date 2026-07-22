@@ -648,9 +648,18 @@ app.use(cors());
 
 // Event loop overload protection - prevents death spiral under heavy load
 // Monitors event loop lag and returns 503 when the server is overwhelmed
-const OVERLOAD_LAG_THRESHOLD_MS = parseInt(process.env.OVERLOAD_LAG_THRESHOLD || '2000', 10);
+const OVERLOAD_LAG_THRESHOLD_MS = parseInt(process.env.OVERLOAD_LAG_THRESHOLD || '3000', 10);
 const OVERLOAD_CHECK_INTERVAL_MS = 500;
+// Require lag to stay above threshold for this many CONSECUTIVE samples before shedding.
+// A single stale reading is expected: when the loop is genuinely blocked (or the box is
+// CPU-starved at load > cores), this sampler itself is delayed, so the one catch-up tick
+// reports a large one-off lag. Rejecting on that single spike 503s the whole burst of
+// requests that flush right after the loop frees — exactly the easynews "Server busy"
+// false-positives. Demanding N sustained samples (~1.5s of real lag) keeps the death-spiral
+// protection while ignoring transient stalls. 0/1 = reject on first sample (old behavior).
+const OVERLOAD_SUSTAINED_SAMPLES = Math.max(1, parseInt(process.env.OVERLOAD_SUSTAINED_SAMPLES || '3', 10));
 let eventLoopLag = 0;
+let overloadSamples = 0; // consecutive samples over threshold
 let overloadCheckTimer = null;
 
 function startOverloadMonitor() {
@@ -660,6 +669,8 @@ function startOverloadMonitor() {
         const elapsed = Number(now - lastCheck) / 1e6; // ms
         eventLoopLag = Math.max(0, elapsed - OVERLOAD_CHECK_INTERVAL_MS);
         lastCheck = now;
+        // Track sustained overload; a single stale spike resets to 0 on the next clean sample.
+        overloadSamples = eventLoopLag > OVERLOAD_LAG_THRESHOLD_MS ? overloadSamples + 1 : 0;
     }, OVERLOAD_CHECK_INTERVAL_MS);
     if (overloadCheckTimer.unref) overloadCheckTimer.unref();
 }
@@ -668,12 +679,12 @@ startOverloadMonitor();
 const OVERLOAD_SKIP_PREFIXES = ['/configure', '/manifest.json', '/manifest-no-catalogs.json'];
 
 app.use((req, res, next) => {
-    if (eventLoopLag > OVERLOAD_LAG_THRESHOLD_MS) {
+    if (overloadSamples >= OVERLOAD_SUSTAINED_SAMPLES) {
         // Allow lightweight endpoints through even under load
         if (req.path === '/' || OVERLOAD_SKIP_PREFIXES.some(p => req.path === p || req.path.startsWith(p))) {
             return next();
         }
-        console.error(`[OVERLOAD] Rejecting request (lag: ${Math.round(eventLoopLag)}ms): ${req.method} ${req.path.substring(0, 80)}`);
+        console.error(`[OVERLOAD] Rejecting request (lag: ${Math.round(eventLoopLag)}ms, sustained ${overloadSamples} samples): ${req.method} ${req.path.substring(0, 80)}`);
         res.status(503).json({ streams: [], err: 'Server overloaded, please retry shortly' });
         return;
     }
