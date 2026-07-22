@@ -7,6 +7,12 @@ services:
       dockerfile: Dockerfile
     image: sootio
     container_name: sootio
+    # App boot with postgres down = every search runs the full-scrape cold-cache
+    # path (cache upserts fail with "not yet accepting connections") and CPU
+    # multiplies. Gate app start on pg_isready so a joint restart comes up in order.
+    depends_on:
+      postgres:
+        condition: service_healthy
     ports:
       - "55771:55771"
     volumes:
@@ -64,8 +70,39 @@ services:
         max-file: "3"
     restart: always
 
+  # Cache database. Managed by compose so restarts are ordered (see
+  # app.depends_on) — an app that boots before postgres accepts connections
+  # serves every search down the full-scrape cold-cache path. Credentials come
+  # from .env (same POSTGRES_* vars the app reads).
+  postgres:
+    image: postgres:16-alpine
+    container_name: sootio-postgres
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER:-sootio}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-sootio}
+      - POSTGRES_DB=${POSTGRES_DB:-sootio}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - sootio-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 24
+      start_period: 10s
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "2"
+
 volumes:
   sootio-data:  # Named volume for persistent data
+  sootio-pgdata:
+    # Set POSTGRES_DATA_VOLUME in .env to adopt a pre-existing data volume.
+    name: ${POSTGRES_DATA_VOLUME:-sootio-pgdata}
 
 networks:
   sootio-network:
