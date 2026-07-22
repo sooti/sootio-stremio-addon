@@ -1,3 +1,6 @@
+# NOTE: node:22 broke cluster SCHED_RR conn hand-off here (workers reply
+# accepted:false for every connection; master pins at 100% redistributing).
+# Stay on 20 until that's root-caused on a staging box.
 FROM node:20-bookworm-slim
 
 WORKDIR /app
