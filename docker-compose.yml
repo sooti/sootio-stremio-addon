@@ -27,6 +27,15 @@ services:
       # ample for DNS/fs/crypto and cuts contention with the co-located services.
       - UV_THREADPOOL_SIZE=32
       - OVERLOAD_LAG_THRESHOLD=5000
+      # Fail-fast under load: 15s searches held sockets/CPU for scrapers that were
+      # never going to answer (hundreds of timeouts per 5min observed). 10s cutoff +
+      # the penalty backstop (10-20min skip after repeated timeouts/5xx/captcha,
+      # stremthru exempt) keeps chronically dead scrapers from taxing every search.
+      - SEARCH_TIMEOUT_MS=10000
+      - SCRAPER_PENALTIES_ENABLED=true
+      # torrentdownload.info hard-blocks our IP (403); via proxy it hangs the full 10s every
+      # call and is never auto-skipped, dragging every search to ~15s. Disabled until it works.
+      - TORRENTDOWNLOAD_ENABLED=false
       # Total PG conns = POOL_SIZE × MAX_WORKERS. Remote max_connections=100.
       # 8 × 6 = 48 (was 10×6=60 which exhausted the cap; 6 was too tight → connect
       # timeouts under sustained load). 48 leaves headroom for bursts + other clients.
