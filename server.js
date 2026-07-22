@@ -3580,6 +3580,26 @@ function runHealthCheckOnStartup() {
 const HTTP_STREAMS_STARTUP_HEALTHCHECK_ENABLED = process.env.HTTP_STREAMS_STARTUP_HEALTHCHECK_ENABLED !== 'false';
 const shouldRunStartupHealthCheck = HTTP_STREAMS_STARTUP_HEALTHCHECK_ENABLED && (!cluster.isWorker || cluster.worker?.id === 1);
 
+// Periodic health-check scheduler. The standalone (`node server.js`) path triggers
+// runHealthCheckOnStartup() inline below, but in production the app boots via cluster.js
+// which imports this module (so the standalone block never runs) and the report would
+// otherwise go stale forever. cluster.js calls this from worker 1 after it starts listening.
+const HTTP_STREAMS_HEALTHCHECK_INTERVAL_MS = parseInt(process.env.HTTP_STREAMS_HEALTHCHECK_INTERVAL_MS, 10) || 12 * 60 * 60 * 1000; // 12h
+let healthCheckTimer = null;
+function startHealthCheckScheduler() {
+    console.error(`[HEALTHCHECK-DIAG] startHealthCheckScheduler called: enabled=${HTTP_STREAMS_STARTUP_HEALTHCHECK_ENABLED} isWorker=${cluster.isWorker} workerId=${cluster.worker?.id} should=${shouldRunStartupHealthCheck}`);
+    if (!shouldRunStartupHealthCheck) {
+        console.log('[STARTUP] HTTP streams health check skipped (disabled or non-primary worker)');
+        return;
+    }
+    if (healthCheckTimer) return; // already scheduled
+    // Initial run shortly after boot (let the worker settle), then on a fixed interval.
+    setTimeout(() => { console.error('[HEALTHCHECK-DIAG] firing initial health run'); runHealthCheckOnStartup(); }, 15000).unref?.();
+    healthCheckTimer = setInterval(() => runHealthCheckOnStartup(), HTTP_STREAMS_HEALTHCHECK_INTERVAL_MS);
+    healthCheckTimer.unref?.();
+    console.log(`[STARTUP] HTTP streams health check scheduled (initial +15s, then every ${Math.round(HTTP_STREAMS_HEALTHCHECK_INTERVAL_MS / 3600000)}h)`);
+}
+
 // Check if we're running directly (not being imported by cluster)
 // For standalone mode, start the server directly
 if (import.meta.url === `file://${__filename}`) {
@@ -3635,7 +3655,7 @@ if (import.meta.url === `file://${__filename}`) {
 }
 
 // Export for cluster usage
-export { app, server, PORT, HOST };
+export { app, server, PORT, HOST, startHealthCheckScheduler };
 
 if (sqliteCache?.isEnabled()) {
     sqliteCache.initSqlite().then(() => {

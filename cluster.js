@@ -237,7 +237,12 @@ if (cluster.isMaster) {
 
     try {
         const serverModule = await import('./server.js');
-        const { app, server, PORT, HOST } = serverModule;
+        const { app, server, PORT, HOST, startHealthCheckScheduler } = serverModule;
+
+        // Kick off the HTTP-streams health-check scheduler (no-ops on non-primary
+        // workers). Without this the served /http-streams-status report never refreshes
+        // under cluster mode — the standalone block in server.js doesn't run here.
+        try { startHealthCheckScheduler?.(); } catch (e) { console.error('Health check scheduler failed to start:', e.message); }
 
         // Import SQLite modules for cleanup
         sqliteCache = await import('./lib/util/cache-store.js');
