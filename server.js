@@ -5,6 +5,7 @@ import express from 'express';
 import cors from 'cors';
 import { overrideConsole } from './lib/util/logger.js';
 import { memoryMonitor } from './lib/util/memory-monitor.js';
+import { describeProcessError } from './lib/util/process-error-guard.js';
 import serverless from './serverless.js';
 import requestIp from 'request-ip';
 import rateLimit from 'express-rate-limit';
@@ -23,6 +24,8 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import Usenet from './lib/usenet.js';
 import { resolveHttpStreamUrl } from './lib/http-streams.js';
+import { streamVadapavFile } from './lib/http-streams/providers/vadapav/relay.js';
+import { stream111477File, buildRelayPath as build111477RelayPath } from './lib/http-streams/providers/111477/relay.js';
 import { resolveUHDMoviesUrl } from './lib/uhdmovies.js';
 import { encodeUrlForStreaming } from './lib/http-streams/utils/encoding.js';
 import searchCoordinator from './lib/util/search-coordinator.js';
@@ -353,13 +356,23 @@ overrideConsole();
 
 // CRITICAL: Global error handlers to prevent memory leaks from unhandled errors (worker processes)
 process.on('unhandledRejection', (reason, promise) => {
-    console.error('[WORKER-CRITICAL] Unhandled Promise Rejection:', reason?.message || reason);
     // Don't log the full error object to avoid retaining large response bodies in memory
+    const { benign, message } = describeProcessError(reason);
+    if (benign) {
+        console.warn('[SOCKET-GUARD] Ignored benign rejection:', message);
+        return;
+    }
+    console.error('[WORKER-CRITICAL] Unhandled Promise Rejection:', message);
 });
 
 process.on('uncaughtException', (error) => {
-    console.error('[WORKER-CRITICAL] Uncaught Exception:', error?.message || error);
     // Don't log the full error object to avoid retaining large response bodies in memory
+    const { benign, message } = describeProcessError(error);
+    if (benign) {
+        console.warn('[SOCKET-GUARD] Ignored benign socket exception (proxy teardown):', message);
+        return;
+    }
+    console.error('[WORKER-CRITICAL] Uncaught Exception:', message);
 });
 
 // Import compression if available, otherwise provide a no-op middleware
@@ -519,6 +532,21 @@ app.get('/health', (req, res) => {
         res.send(html);
     } catch (err) {
         res.status(500).json({ error: 'Dashboard not found', message: err.message });
+    }
+});
+
+// Search-shed / concurrency diagnostics. One worker per call; request it a few times to
+// sample different workers (each holds its own limiter state).
+app.get('/search-concurrency.json', (req, res) => {
+    try {
+        res.setHeader('Cache-Control', 'no-store');
+        res.json({
+            worker: process.pid,
+            ...streamProvider.getShedStats(),
+            uptimeSeconds: Math.round(process.uptime())
+        });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
     }
 });
 
@@ -958,6 +986,29 @@ app.get('/resolve/httpstreaming/:url', resolveRateLimiter, async (req, res) => {
     // that legitimately contain encoded reserved chars in a nested query param
     // (e.g. 111477 bulk `?u=<encoded-inner>` where the inner path has %26 for `&`).
     const decodedUrl = url;
+
+    // 111477 file bytes only come from p.111477.xyz/bulk, a Cloudflare managed challenge a
+    // player cannot clear — relay them through this server. buildRelayPath() returns null for
+    // anything that is not an allowlisted 111477 file URL. See providers/111477/relay.js.
+    const relay111477Path = build111477RelayPath(decodedUrl);
+    if (relay111477Path) {
+        console.log('[HTTP-RESOLVER] 111477 file URL detected, redirecting to byte relay');
+        res.redirect(302, `${req.protocol}://${req.get('host')}${relay111477Path}`);
+        return;
+    }
+
+    // vadapav.mov/f/:id is Cloudflare-challenged from every egress this server has —
+    // a normal redirect-to-origin hands the client a URL only WE (with a solved
+    // session) can fetch, so route it to our own byte-relay instead. See
+    // lib/http-streams/providers/vadapav/relay.js for why this can't just redirect.
+    const vadapavFileMatch = decodedUrl.match(/vadapav\.mov\/f\/([0-9a-f-]+)/i);
+    if (vadapavFileMatch) {
+        const relayUrl = `${req.protocol}://${req.get('host')}/vadapav-relay/${vadapavFileMatch[1]}`;
+        console.log('[HTTP-RESOLVER] Vadapav file URL detected, redirecting to byte relay');
+        res.redirect(302, relayUrl);
+        return;
+    }
+
     const isUHDMoviesUrl = decodedUrl.includes('driveleech') ||
         decodedUrl.includes('driveseed') ||
         decodedUrl.includes('tech.unblockedgames.world') ||
@@ -1098,6 +1149,41 @@ app.get('/resolve/httpstreaming/:url', resolveRateLimiter, async (req, res) => {
     } catch (error) {
         console.error("[HTTP-RESOLVER] Error occurred:", error.message);
         res.status(500).send("Error resolving HTTP stream.");
+    }
+});
+
+// Byte relay for vadapav.mov — see lib/http-streams/providers/vadapav/relay.js.
+// Unlike every other /resolve/httpstreaming target, this one is NOT a redirect to
+// the origin: /f/:id is Cloudflare-challenged for any client, so this server fetches
+// the bytes itself (solved FlareSolverr session, cached) and pipes them through.
+app.get('/vadapav-relay/:fileId', resolveRateLimiter, async (req, res) => {
+    try {
+        await streamVadapavFile(req.params.fileId, req, res);
+    } catch (error) {
+        console.error('[Vadapav Relay] Unhandled error:', error.message);
+        if (!res.headersSent) {
+            res.status(500).send('Error relaying Vadapav stream');
+        }
+    }
+});
+
+// Byte relay for 111477 — see lib/http-streams/providers/111477/relay.js. A player issues
+// one request per seek, so this gets its own limiter instead of resolveRateLimiter (80/10min).
+const relay111477RateLimiter = rateLimit({
+    windowMs: 10 * 60 * 1000,
+    limit: parseInt(process.env.HTTP_111477_RELAY_RATE_LIMIT, 10) || 1200,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req) => req.clientIp || requestIp.getClientIp(req)
+});
+app.get('/111477-relay/:token/:name?', relay111477RateLimiter, async (req, res) => {
+    try {
+        await stream111477File(req.params.token, req, res);
+    } catch (error) {
+        console.error('[111477 Relay] Unhandled error:', error.message);
+        if (!res.headersSent) {
+            res.status(500).send('Error relaying 111477 stream');
+        }
     }
 });
 

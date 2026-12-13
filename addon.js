@@ -151,31 +151,25 @@ builder.defineStreamHandler(args => {
         switch (args.type) {
             case 'movie':
                 StreamProvider.getMovieStreams(args.config, args.type, args.id)
-                    .then(streams => {
+                    .then(async streams => {
                         const keysToObfuscate = [
                             args.config?.DebridApiKey,
                             ...(Array.isArray(args.config?.DebridServices) ? args.config.DebridServices.map(s => s.apiKey) : [])
                         ].filter(Boolean);
                         console.log("Response streams: " + obfuscateSensitive(JSON.stringify(streams), keysToObfuscate))
-                        resolve({
-                            streams,
-                            ...enrichCacheParams(streams && streams.length > 0, args.config)
-                        })
+                        resolve(await buildStreamResponse(streams, args.config))
                     })
                     .catch(err => reject(err))
                 break
             case 'series':
                 StreamProvider.getSeriesStreams(args.config, args.type, args.id)
-                    .then(streams => {
+                    .then(async streams => {
                         const keysToObfuscate = [
                             args.config?.DebridApiKey,
                             ...(Array.isArray(args.config?.DebridServices) ? args.config.DebridServices.map(s => s.apiKey) : [])
                         ].filter(Boolean);
                         console.log("Response streams: " + obfuscateSensitive(JSON.stringify(streams), keysToObfuscate))
-                        resolve({
-                            streams,
-                            ...enrichCacheParams(streams && streams.length > 0, args.config)
-                        })
+                        resolve(await buildStreamResponse(streams, args.config))
                     })
                     .catch(err => reject(err))
                 break
@@ -185,6 +179,17 @@ builder.defineStreamHandler(args => {
         }
     })
 })
+
+/**
+ * Builds the stream response payload and matching cache headers.
+ */
+async function buildStreamResponse(streams, config = {}) {
+    const hasResults = Array.isArray(streams) && streams.length > 0
+    return {
+        streams: streams || [],
+        ...enrichCacheParams(hasResults, config)
+    }
+}
 
 function shouldDisableStreamResponseCache(config = {}) {
     if (String(config?.DebridProvider || '').toLowerCase() === 'httpstreaming') {

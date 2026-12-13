@@ -9,6 +9,7 @@ import https from 'https';
 import { setGlobalDispatcher, Agent as UndiciAgent } from 'undici';
 import { overrideConsole } from './lib/util/logger.js';
 import { memoryMonitor } from './lib/util/memory-monitor.js';
+import { describeProcessError } from './lib/util/process-error-guard.js';
 
 // Override console to respect LOG_LEVEL environment variable
 overrideConsole();
@@ -38,11 +39,24 @@ setGlobalDispatcher(new UndiciAgent({
 
 // CRITICAL: Global error handlers to prevent memory leaks from unhandled errors
 process.on('unhandledRejection', (reason, promise) => {
-    console.error('[CRITICAL] Unhandled Promise Rejection:', reason?.message || reason);
+    const { benign, message } = describeProcessError(reason);
+    if (benign) {
+        // Proxy/socket teardown, not a logic bug — callers already saw the rejection.
+        // Deliberately not tagged [CRITICAL]: these are expected socket churn and used to
+        // dominate the error log (one line per torn-down proxy connection).
+        console.warn('[SOCKET-GUARD] Ignored benign rejection:', message);
+        return;
+    }
+    console.error('[CRITICAL] Unhandled Promise Rejection:', message);
 });
 
 process.on('uncaughtException', (error) => {
-    console.error('[CRITICAL] Uncaught Exception:', error?.message || error);
+    const { benign, message } = describeProcessError(error);
+    if (benign) {
+        console.warn('[SOCKET-GUARD] Ignored benign socket exception (proxy teardown):', message);
+        return;
+    }
+    console.error('[CRITICAL] Uncaught Exception:', message);
 });
 
 const numCPUs = os.cpus().length;
@@ -134,12 +148,15 @@ if (cluster.isMaster) {
         // Intentional memory recycle — refork immediately, don't count as a crash.
         if (recyclingPids.has(pid)) {
             recyclingPids.delete(pid);
-            console.log(`Worker ${pid} recycled for memory; forking replacement`);
+            // console.error, not .log: prod runs LOG_LEVEL=error, which swallowed every
+            // lifecycle line here. Workers were recycling every ~2min for hours with zero
+            // log evidence (2026-08-05) — worker churn must always be visible.
+            console.error(`Worker ${pid} recycled for memory; forking replacement`);
             setTimeout(() => cluster.fork(), 100);
             return;
         }
 
-        console.log(`Worker ${pid} exited (code: ${code}, signal: ${signal})`);
+        console.error(`Worker ${pid} exited (code: ${code}, signal: ${signal})`);
 
         // Track restarts for crash loop detection
         let restartInfo = workerRestarts.get(pid) || { count: 0, lastRestart: 0 };
@@ -165,7 +182,7 @@ if (cluster.isMaster) {
 
         // Restart worker with backoff
         setTimeout(() => {
-            console.log('Starting replacement worker...');
+            console.error('Starting replacement worker...');
             cluster.fork();
         }, restartInfo.count > 1 ? backoffDelay : 100);
 
@@ -197,7 +214,7 @@ if (cluster.isMaster) {
 
         if (worst && worstRss >= WORKER_MAX_RSS_MB) {
             const pid = worst.process.pid;
-            console.log(`[RECYCLE] Worker ${pid} RSS ${worstRss}MB >= ${WORKER_MAX_RSS_MB}MB ceiling — recycling`);
+            console.error(`[RECYCLE] Worker ${pid} RSS ${worstRss}MB >= ${WORKER_MAX_RSS_MB}MB ceiling — recycling`);
             recyclingPids.add(pid);
             try {
                 worst.process.kill('SIGTERM');
