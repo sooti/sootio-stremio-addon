@@ -59,9 +59,8 @@ services:
       # call and is never auto-skipped, dragging every search to ~15s. Disabled until it works.
       - TORRENTDOWNLOAD_ENABLED=false
       # Total PG conns = POOL_SIZE × MAX_WORKERS. Remote max_connections=100.
-      # 8 × 6 = 48 (was 10×6=60 which exhausted the cap; 6 was too tight → connect
-      # timeouts under sustained load). 48 leaves headroom for bursts + other clients.
-      - POSTGRES_POOL_SIZE=8
+      # 12 × 4 workers = 48 (< 100, leaves headroom for bursts + other clients).
+      - POSTGRES_POOL_SIZE=12
       - POSTGRES_IDLE_TIMEOUT_MS=10000
       # Recycle a worker before it pins at its heap cap and drives the host into swap.
       # max-old-space-size=1536 + max-semi-space-size=64 (≈128MB young gen) + native
