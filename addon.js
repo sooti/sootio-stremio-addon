@@ -7,6 +7,15 @@ import { obfuscateSensitive } from './lib/common/torrent-utils.js'
 const CACHE_MAX_AGE = parseInt(process.env.CACHE_MAX_AGE) || 60 * 60 // 1 hour (like Torrentio)
 const STALE_REVALIDATE_AGE = 4 * 60 * 60 // 4 hours (like Torrentio)
 const STALE_ERROR_AGE = 7 * 24 * 60 * 60 // 7 days (like Torrentio)
+// httpstreaming links are resolved lazily (the client hits /resolve at play time),
+// so a short positive client cache is safe and avoids a full provider search on
+// every Stremio open. Env value is milliseconds; Cache-Control max-age is seconds.
+const STREAM_RESPONSE_CACHE_MAX_AGE_MS = parseInt(process.env.STREAM_RESPONSE_CACHE_MAX_AGE || '', 10)
+const STREAM_RESPONSE_CACHE_MAX_AGE = Math.round(
+    (Number.isFinite(STREAM_RESPONSE_CACHE_MAX_AGE_MS) && STREAM_RESPONSE_CACHE_MAX_AGE_MS > 0
+        ? STREAM_RESPONSE_CACHE_MAX_AGE_MS
+        : 60000) / 1000
+)
 
 const builder = new addonBuilder(getManifest())
 
@@ -191,7 +200,7 @@ async function buildStreamResponse(streams, config = {}) {
     }
 }
 
-function shouldDisableStreamResponseCache(config = {}) {
+function isHttpStreamingConfig(config = {}) {
     if (String(config?.DebridProvider || '').toLowerCase() === 'httpstreaming') {
         return true;
     }
@@ -205,15 +214,16 @@ function shouldDisableStreamResponseCache(config = {}) {
 
 function enrichCacheParams(hasResults = true, config = {}) {
     // Don't cache empty results - allows Cloudflare to fetch fresh data on next request
-    if (!hasResults || shouldDisableStreamResponseCache(config)) {
+    if (!hasResults) {
         return {
             cacheMaxAge: 0,
             staleRevalidate: 0,
             staleError: 0
         }
     }
+    const cacheMaxAge = isHttpStreamingConfig(config) ? STREAM_RESPONSE_CACHE_MAX_AGE : CACHE_MAX_AGE
     return {
-        cacheMaxAge: CACHE_MAX_AGE,
+        cacheMaxAge,
         staleRevalidate: STALE_REVALIDATE_AGE,
         staleError: STALE_ERROR_AGE
     }
