@@ -7,6 +7,10 @@ services:
       dockerfile: Dockerfile
     image: sootio
     container_name: sootio
+    # tini as PID 1 reaps orphaned children. Without it the container accumulated ~5,900
+    # zombie processes over 68 days (browser/solver children whose parent exited), each a
+    # process-table slot and extra load.
+    init: true
     # App boot with postgres down = every search runs the full-scrape cold-cache
     # path (cache upserts fail with "not yet accepting connections") and CPU
     # multiplies. Gate app start on pg_isready so a joint restart comes up in order.
@@ -19,6 +23,8 @@ services:
       - sootio-data:/app/data  # Persist SQLite cache data
     networks:
       - sootio-network
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     env_file:
       - .env
     environment:
@@ -29,6 +35,16 @@ services:
       # rest. MIN must stay below MAX so the memory-recycle has headroom to fire.
       - MAX_WORKERS=4
       - MIN_WORKERS=3
+      # Caps glibc's per-thread malloc arenas (default 8×ncores, never returned to OS).
+      # TRIED 2026-08-05 as a fix for the ~1100MB of RSS that main-thread
+      # process.memoryUsage() cannot see — it did NOT help: workers still climbed from
+      # ~400MB to the 1900MB ceiling in ~15min and recycled 3x in 19min. Kept only
+      # because it is harmless and cuts arena contention across the 32 libuv threads.
+      # The unattributed RSS is NOT arena fragmentation — do not re-test this knob.
+      # Current suspect: the lib/util/cpu-pool.js worker_thread isolate (384MB old-gen
+      # cap + the process-wide --max-semi-space-size=64 young gen), which counts in RSS
+      # but not in the main thread's heapTotal. Main heap measured flat at ~633MB.
+      - MALLOC_ARENA_MAX=2
       # Default was numCPUs*8=64 libuv threads/worker → ~44k ctx-switches/s. 32 is
       # ample for DNS/fs/crypto and cuts contention with the co-located services.
       - UV_THREADPOOL_SIZE=32
@@ -68,7 +84,12 @@ services:
       resources:
         limits:
           cpus: '8'
-          memory: 24G
+          # 31G host shared with stremthru, trawl, warp, proxies + local postgres.
+          # 24G left almost nothing for the rest: on 2026-09-07 the host hit 97%
+          # RAM (112M free) and got power-cycled by the hypervisor watchdog mid-
+          # outage. 4 workers × ~1.9G RSS ceiling + master + cpu-pool isolates ≈
+          # 9-10G legit peak, so 18G is generous headroom and still protects the box.
+          memory: 18G
     logging:
       driver: json-file
       options:

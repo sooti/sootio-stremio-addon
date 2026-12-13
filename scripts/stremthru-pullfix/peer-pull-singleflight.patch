@@ -1,0 +1,70 @@
+--- a/internal/buddy/torrent.go
++++ b/internal/buddy/torrent.go
+@@ -1,8 +1,12 @@
+ package buddy
+ 
+ import (
++	"os"
++	"strconv"
+ 	"time"
+ 
++	"golang.org/x/sync/singleflight"
++
+ 	"github.com/MunifTanjim/stremthru/core"
+ 	"github.com/MunifTanjim/stremthru/internal/config"
+ 	"github.com/MunifTanjim/stremthru/internal/logger"
+@@ -31,11 +35,45 @@
+ var noTorrentInfo = !config.Feature.HasTorz()
+ 
+ // supports imdb or anidb
++// LOCAL PATCH (sootio host): de-duplicate and bound peer pulls.
++//
++// Upstream pulls the same strem id once per concurrent request (ShouldPull stays
++// true until the post-Upsert MarkPulled), and has no cap on concurrent pulls. When
++// Postgres is slower than the request rate, every in-flight pull holds its decoded
++// peer response + Upsert args in heap while waiting for a pool connection, nothing
++// gets marked pulled, so more duplicate pulls start: unbounded heap -> OOM loop.
++var pullGroup singleflight.Group
++
++var pullSem = func() chan struct{} {
++	n := 4
++	if v, err := strconv.Atoi(os.Getenv("STREMTHRU_PEER_PULL_CONCURRENCY")); err == nil && v > 0 {
++		n = v
++	}
++	return make(chan struct{}, n)
++}()
++
+ func PullTorrentsByStremId(sid string, originInstanceId string) []string {
+ 	if noTorrentInfo || PullPeer == nil || PullPeer.IsHaltedCheckMagnet() || !tss.ShouldPull(sid) {
+ 		return nil
+ 	}
++	v, _, _ := pullGroup.Do(ts.CleanStremId(sid), func() (any, error) {
++		select {
++		case pullSem <- struct{}{}:
++			defer func() { <-pullSem }()
++		default:
++			pullPeerLog.Debug("skipped pull, at concurrency limit", "sid", sid)
++			return []string(nil), nil
++		}
++		if !tss.ShouldPull(sid) {
++			return []string(nil), nil
++		}
++		return pullTorrentsByStremId(sid, originInstanceId), nil
++	})
++	hashes, _ := v.([]string)
++	return hashes
++}
+ 
++func pullTorrentsByStremId(sid string, originInstanceId string) []string {
+ 	cleanSId := ts.CleanStremId(sid)
+ 	start := time.Now()
+ 	res, err := PullPeer.ListTorrents(&peer.ListTorrentsByStremIdParams{
+@@ -76,7 +114,7 @@
+ 		}
+ 	}
+ 	ti.Upsert(items, "", false)
+-	go tss.MarkPulled(cleanSId)
++	tss.MarkPulled(cleanSId)
+ 	return hashes
+ }
+ 
