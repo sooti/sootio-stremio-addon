@@ -66,11 +66,13 @@ services:
       # max-old-space-size=1536 + max-semi-space-size=64 (≈128MB young gen) + native
       # ≈ 1850MB legitimate peak — a 1700 ceiling recycled healthy workers every ~10min,
       # discarding warm fuse/PTT caches and keeping CPU pinned at cold-cache cost.
-      # NOTE (2026-07-18): raising to 2560/128 was TRIED and REVERTED — in-memory caches
-      # grow to fill any heap, and the doubled semi-space DOUBLED scavenge CPU
-      # (7.4%→14.7% of worker CPU; high-survival allocation profile). Don't re-raise
-      # without profiling scavenge share first.
-      - WORKER_MAX_RSS_MB=1900
+      # 2026-12-14 perf test: workers were recycling at 1900-2011MB every ~12-14min,
+      # clearing caches mid-run. 2300 gives ~300-450MB headroom; 4 × 2300 = 9.2G, still
+      # well under the 18G container limit. NOTE (2026-07-18): raising to 2560/128 was
+      # TRIED and REVERTED — in-memory caches grow to fill any heap, and the doubled
+      # semi-space DOUBLED scavenge CPU. This raise is the RSS ceiling only; heap flags
+      # are unchanged. Don't re-raise the heap without profiling scavenge share first.
+      - WORKER_MAX_RSS_MB=2300
       - WORKER_RSS_CHECK_INTERVAL_MS=60000
       # Match thresholds to --max-old-space-size=1536 so monitor doesn't spam logs constantly
       - MEMORY_RSS_THRESHOLD=1800000000
