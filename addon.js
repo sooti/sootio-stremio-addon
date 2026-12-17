@@ -3,6 +3,9 @@ import StreamProvider from './lib/stream-provider.js'
 import CatalogProvider from './lib/catalog-provider.js'
 import { getManifest } from './lib/util/manifest.js'
 import { obfuscateSensitive } from './lib/common/torrent-utils.js'
+import logger from './lib/util/logger.js'
+
+const STREAM_REQUEST_LOGGING_ENABLED = logger.isLevelEnabled('log')
 
 const CACHE_MAX_AGE = parseInt(process.env.CACHE_MAX_AGE) || 60 * 60 // 1 hour (like Torrentio)
 const STALE_REVALIDATE_AGE = 4 * 60 * 60 // 4 hours (like Torrentio)
@@ -146,26 +149,33 @@ builder.defineStreamHandler(args => {
             return
         }
 
-        const debugArgs = structuredClone(args)
-        if (args.config?.DebridApiKey)
-            debugArgs.config.DebridApiKey = '*'.repeat(args.config.DebridApiKey.length)
-        if (args.config?.DebridServices && Array.isArray(args.config.DebridServices)) {
-            debugArgs.config.DebridServices = args.config.DebridServices.map(s => ({
-                provider: s.provider,
-                apiKey: s.apiKey ? '*'.repeat(s.apiKey.length) : ''
-            }))
+        if (STREAM_REQUEST_LOGGING_ENABLED) {
+            const debugArgs = structuredClone(args)
+            if (args.config?.DebridApiKey)
+                debugArgs.config.DebridApiKey = '*'.repeat(args.config.DebridApiKey.length)
+            if (args.config?.DebridServices && Array.isArray(args.config.DebridServices)) {
+                debugArgs.config.DebridServices = args.config.DebridServices.map(s => ({
+                    provider: s.provider,
+                    apiKey: s.apiKey ? '*'.repeat(s.apiKey.length) : ''
+                }))
+            }
+            console.log("Request for streams with args: " + JSON.stringify(debugArgs))
         }
-        console.log("Request for streams with args: " + JSON.stringify(debugArgs))
+
+        const logStreams = (streams) => {
+            if (!STREAM_REQUEST_LOGGING_ENABLED) return
+            const keysToObfuscate = [
+                args.config?.DebridApiKey,
+                ...(Array.isArray(args.config?.DebridServices) ? args.config.DebridServices.map(s => s.apiKey) : [])
+            ].filter(Boolean);
+            console.log("Response streams: " + obfuscateSensitive(JSON.stringify(streams), keysToObfuscate))
+        }
 
         switch (args.type) {
             case 'movie':
                 StreamProvider.getMovieStreams(args.config, args.type, args.id)
                     .then(async streams => {
-                        const keysToObfuscate = [
-                            args.config?.DebridApiKey,
-                            ...(Array.isArray(args.config?.DebridServices) ? args.config.DebridServices.map(s => s.apiKey) : [])
-                        ].filter(Boolean);
-                        console.log("Response streams: " + obfuscateSensitive(JSON.stringify(streams), keysToObfuscate))
+                        logStreams(streams)
                         resolve(await buildStreamResponse(streams, args.config))
                     })
                     .catch(err => reject(err))
@@ -173,11 +183,7 @@ builder.defineStreamHandler(args => {
             case 'series':
                 StreamProvider.getSeriesStreams(args.config, args.type, args.id)
                     .then(async streams => {
-                        const keysToObfuscate = [
-                            args.config?.DebridApiKey,
-                            ...(Array.isArray(args.config?.DebridServices) ? args.config.DebridServices.map(s => s.apiKey) : [])
-                        ].filter(Boolean);
-                        console.log("Response streams: " + obfuscateSensitive(JSON.stringify(streams), keysToObfuscate))
+                        logStreams(streams)
                         resolve(await buildStreamResponse(streams, args.config))
                     })
                     .catch(err => reject(err))
