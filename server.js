@@ -18,7 +18,7 @@ import * as sqliteHashCache from './lib/util/hash-cache-store.js';
 import http from 'http';
 import https from 'https';
 import path from 'path';
-import { fileURLToPath } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
 import fs from 'fs';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
@@ -543,6 +543,9 @@ app.get('/search-concurrency.json', (req, res) => {
         res.json({
             worker: process.pid,
             ...streamProvider.getShedStats(),
+            eventLoopLagMs: Math.round(eventLoopLag),
+            memoryRssMb: Math.round(process.memoryUsage().rss / (1024 * 1024)),
+            caches: streamProvider.getCacheStats?.(),
             uptimeSeconds: Math.round(process.uptime())
         });
     } catch (err) {
@@ -1087,12 +1090,14 @@ app.get('/resolve/httpstreaming/:url', resolveRateLimiter, async (req, res) => {
                 : ((isShortlinkResolveUrl || isProviderArchiveResolveUrl)
                     ? Math.max(baseTimeoutMs, isProviderArchiveResolveUrl ? providerArchiveTimeoutMs : shortlinkTimeoutMs)
                     : baseTimeoutMs);
+            let resolveTimerId;
             const timedResolve = Promise.race([
                 resolvePromise,
-                new Promise((_, reject) =>
-                    setTimeout(() => reject(new Error('HTTP resolve timeout')), timeoutMs)
-                )
-            ]);
+                new Promise((_, reject) => {
+                    resolveTimerId = setTimeout(() => reject(new Error('HTTP resolve timeout')), timeoutMs);
+                    if (resolveTimerId.unref) resolveTimerId.unref();
+                })
+            ]).finally(() => clearTimeout(resolveTimerId));
 
             // MEMORY LEAK FIX: Limit pending requests to prevent unbounded growth
             if (PENDING_RESOLVES.size >= PENDING_RESOLVES_MAX_SIZE) {
@@ -3686,9 +3691,22 @@ function startHealthCheckScheduler() {
     console.log(`[STARTUP] HTTP streams health check scheduled (initial +15s, then every ${Math.round(HTTP_STREAMS_HEALTHCHECK_INTERVAL_MS / 3600000)}h)`);
 }
 
-// Check if we're running directly (not being imported by cluster)
-// For standalone mode, start the server directly
-if (import.meta.url === `file://${__filename}`) {
+// Check if we're running directly (not being imported by cluster).
+// Comparing import.meta.url to file://${__filename} was always true (since __filename
+// is derived from import.meta.url), so every cluster worker also ran this "standalone"
+// block: registering the forced-global.gc()/cache-clear memory handler and a second
+// set of signal handlers. Compare against the actual entry script instead.
+const isMainModule = (() => {
+    const entry = process.argv[1];
+    if (!entry) return false;
+    try {
+        return import.meta.url === pathToFileURL(entry).href;
+    } catch {
+        return false;
+    }
+})();
+
+if (isMainModule) {
     // Start memory monitoring before server starts
     memoryMonitor.setThresholdHandler(() => {
         const cacheStats = {
