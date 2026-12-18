@@ -11,7 +11,8 @@ import {
     decodeRelayToken,
     isAllowedWorkerUrl,
     contentTypeFor,
-    isChallengeResponse
+    isChallengeResponse,
+    computeBulkBackoffMs
 } from '../lib/http-streams/providers/111477/relay.js';
 
 const FILE = 'https://a.111477.xyz/movies/Inception%20(2010)/Inception.2010.1080p.AMZN.WEB-DL.DDP5.1.H.264-ViSTA.mkv';
@@ -111,4 +112,13 @@ test('challenge detection matches CF managed challenge and block pages only', ()
     assert.ok(!isChallengeResponse(206, { 'cf-mitigated': 'challenge' }));
     assert.ok(!isChallengeResponse(404, { server: 'cloudflare', 'content-type': 'text/html' }));
     assert.ok(!isChallengeResponse(403, { server: 'nginx', 'content-type': 'video/x-matroska' }));
+});
+
+test('bulk 429 backoff honours Retry-After, has a 2s floor, exponential fallback and 60s cap', () => {
+    const now = 1_000_000;
+    assert.deepEqual(computeBulkBackoffMs('5', 0, now), { delayMs: 5000, until: now + 5000 });
+    // Retry-After: 0 (or missing) must not cause a hot retry loop.
+    assert.deepEqual(computeBulkBackoffMs('0', 0, now), { delayMs: 2000, until: now + 2000 });
+    assert.deepEqual(computeBulkBackoffMs(undefined, 4000, now), { delayMs: 8000, until: now + 8000 });
+    assert.deepEqual(computeBulkBackoffMs('120', 0, now), { delayMs: 60000, until: now + 60000 });
 });
