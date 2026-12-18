@@ -81,6 +81,11 @@ services:
       # MoviesDrive: 1 retry already default; circuit-breaker handles persistent outages
       - MOVIESDRIVE_BREAKER_FAILS=5
       - MOVIESDRIVE_BREAKER_COOLDOWN_MS=300000
+      # Optional TLS-impersonation sidecar (curl_cffi). Disabled by default; start it
+      # with `docker compose --profile impersonate up -d impersonate-sidecar`, then
+      # set IMPERSONATE_FETCH_URL=http://impersonate-sidecar:8791 (in .env or by
+      # uncommenting the line below) and recreate sootio.
+      # - IMPERSONATE_FETCH_URL=http://impersonate-sidecar:8791
     deploy:
       resources:
         limits:
@@ -120,6 +125,34 @@ services:
       # box. 4 still gives real IP rotation without the full footprint.
       - tors=4
       - rotate_interval=60
+    networks:
+      - sootio-network
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "2"
+
+  # Optional TLS-impersonation sidecar (curl_cffi) for passive Cloudflare/WAF
+  # fingerprint blocks. Gated behind the "impersonate" profile so it does NOT
+  # start with the default stack. Enable with:
+  #   docker compose --profile impersonate up -d impersonate-sidecar
+  # then set IMPERSONATE_FETCH_URL=http://impersonate-sidecar:8791 for sootio
+  # (see app.environment above) and recreate sootio.
+  impersonate-sidecar:
+    profiles: ["impersonate"]
+    image: python:3.12-slim
+    container_name: sootio-impersonate-sidecar
+    command:
+      - sh
+      - -c
+      - pip install --no-cache-dir curl_cffi==0.17.1 && exec python3 /scripts/impersonate-sidecar.py
+    environment:
+      - HOST=0.0.0.0
+      - PORT=8791
+    volumes:
+      - ./scripts/impersonate-sidecar.py:/scripts/impersonate-sidecar.py:ro
     networks:
       - sootio-network
     restart: unless-stopped
