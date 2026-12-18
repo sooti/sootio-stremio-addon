@@ -26,7 +26,7 @@ import Usenet from './lib/usenet.js';
 import { resolveHttpStreamUrl } from './lib/http-streams.js';
 import { streamVadapavFile } from './lib/http-streams/providers/vadapav/relay.js';
 import { stream111477File, buildRelayPath as build111477RelayPath } from './lib/http-streams/providers/111477/relay.js';
-import { resolveUHDMoviesUrl } from './lib/uhdmovies.js';
+import { resolveDriveseedUrl } from './lib/util/driveseed-resolver.js';
 import { encodeUrlForStreaming } from './lib/http-streams/utils/encoding.js';
 import searchCoordinator from './lib/util/search-coordinator.js';
 import * as scraperPerformance from './lib/util/scraper-performance.js';
@@ -893,7 +893,7 @@ app.get('/resolve/:debridProvider/:debridApiKey/:url', resolveRateLimiter, async
 
         const cachedValue = await getCacheValue(resolverCacheKey);
         if (cachedValue) {
-            // Handle case where cachedValue might be an object from UHDMovies resolver
+            // Handle case where cachedValue might be an object from DriveSeed resolver
             if (cachedValue && typeof cachedValue === 'object' && cachedValue.url) {
                 finalUrl = cachedValue.url;
             } else {
@@ -903,7 +903,7 @@ app.get('/resolve/:debridProvider/:debridApiKey/:url', resolveRateLimiter, async
         } else if (PENDING_RESOLVES.has(resolverCacheKey)) {
             console.log(`[RESOLVER] Joining in-flight resolve for key: ${resolverCacheKey.substring(0, 16)}...`);
             finalUrl = await PENDING_RESOLVES.get(resolverCacheKey);
-            // Handle case where finalUrl might be an object from UHDMovies resolver
+            // Handle case where finalUrl might be an object from DriveSeed resolver
             if (finalUrl && typeof finalUrl === 'object' && finalUrl.url) {
                 finalUrl = finalUrl.url;
             }
@@ -942,7 +942,7 @@ app.get('/resolve/:debridProvider/:debridApiKey/:url', resolveRateLimiter, async
             finalUrl = await pendingRequest;
 
             if (finalUrl) {
-                // Handle case where finalUrl might be an object from UHDMovies resolver that has .url property
+                // Handle case where finalUrl might be an object from DriveSeed resolver that has .url property
                 let cacheUrl;
                 if (typeof finalUrl === 'object' && finalUrl.url) {
                     cacheUrl = finalUrl.url;
@@ -958,7 +958,7 @@ app.get('/resolve/:debridProvider/:debridApiKey/:url', resolveRateLimiter, async
         }
 
         if (finalUrl) {
-            // Handle case where finalUrl might be an object (e.g., from UHDMovies resolver)
+            // Handle case where finalUrl might be an object (e.g., from DriveSeed resolver)
             let redirectUrl;
             if (finalUrl && typeof finalUrl === 'object' && finalUrl.url) {
                 redirectUrl = finalUrl.url;
@@ -981,7 +981,7 @@ app.get('/resolve/:debridProvider/:debridApiKey/:url', resolveRateLimiter, async
     }
 });
 
-// HTTP Streaming resolver endpoint (for 4KHDHub, UHDMovies, etc.)
+// HTTP Streaming resolver endpoint (for 4KHDHub, DriveSeed, etc.)
 // This endpoint provides lazy resolution - decrypts URLs only when user selects a stream
 app.get('/resolve/httpstreaming/:url', resolveRateLimiter, async (req, res) => {
     const { url } = req.params;
@@ -1012,7 +1012,7 @@ app.get('/resolve/httpstreaming/:url', resolveRateLimiter, async (req, res) => {
         return;
     }
 
-    const isUHDMoviesUrl = decodedUrl.includes('driveleech') ||
+    const isDriveseedUrl = decodedUrl.includes('driveleech') ||
         decodedUrl.includes('driveseed') ||
         decodedUrl.includes('tech.unblockedgames.world') ||
         decodedUrl.includes('tech.creativeexpressionsblog.com') ||
@@ -1039,7 +1039,7 @@ app.get('/resolve/httpstreaming/:url', resolveRateLimiter, async (req, res) => {
 
         const cachedValue = await getCacheValue(cacheKey);
         if (cachedValue) {
-            // Handle case where cachedValue might be an object from UHDMovies resolver
+            // Handle case where cachedValue might be an object from DriveSeed resolver
             if (typeof cachedValue === 'object' && cachedValue.url) {
                 finalUrl = cachedValue.url;
             } else {
@@ -1054,7 +1054,7 @@ app.get('/resolve/httpstreaming/:url', resolveRateLimiter, async (req, res) => {
         } else if (PENDING_RESOLVES.has(cacheKey)) {
             console.log(`[HTTP-RESOLVER] Joining in-flight resolve for key: ${cacheKeyHash.substring(0, 8)}...`);
             finalUrl = await PENDING_RESOLVES.get(cacheKey);
-            // Handle case where finalUrl might be an object from UHDMovies resolver
+            // Handle case where finalUrl might be an object from DriveSeed resolver
             if (finalUrl && typeof finalUrl === 'object' && finalUrl.url) {
                 finalUrl = finalUrl.url;
             }
@@ -1063,10 +1063,10 @@ app.get('/resolve/httpstreaming/:url', resolveRateLimiter, async (req, res) => {
 
             // Determine which resolver to use based on URL pattern
             let resolvePromise;
-            if (isUHDMoviesUrl) {
-                // UHDMovies SID/driveleech URL
-                console.log(`[HTTP-RESOLVER] Detected UHDMovies URL, using UHDMovies resolver`);
-                resolvePromise = resolveUHDMoviesUrl(decodedUrl);
+            if (isDriveseedUrl) {
+                // DriveSeed SID/driveleech URL
+                console.log(`[HTTP-RESOLVER] Detected DriveSeed URL, using DriveSeed resolver`);
+                resolvePromise = resolveDriveseedUrl(decodedUrl);
             } else if (isShortlinkResolveUrl && (
                 decodedUrl.includes('ouo.io') ||
                 decodedUrl.includes('ouo.press') ||
@@ -1082,11 +1082,11 @@ app.get('/resolve/httpstreaming/:url', resolveRateLimiter, async (req, res) => {
 
             // Set timeout for HTTP stream resolution
             const baseTimeoutMs = parseInt(process.env.HTTP_RESOLVE_TIMEOUT || '15000', 10);
-            const uhdTimeoutMs = parseInt(process.env.UHDMOVIES_RESOLVE_TIMEOUT || '25000', 10);
+            const driveseedTimeoutMs = parseInt(process.env.DRIVESEED_RESOLVE_TIMEOUT || '25000', 10);
             const shortlinkTimeoutMs = parseInt(process.env.SHORTLINK_HTTP_RESOLVE_TIMEOUT || '210000', 10);
             const providerArchiveTimeoutMs = parseInt(process.env.PROVIDER_ARCHIVE_HTTP_RESOLVE_TIMEOUT || '30000', 10);
-            const timeoutMs = isUHDMoviesUrl
-                ? Math.max(baseTimeoutMs, uhdTimeoutMs)
+            const timeoutMs = isDriveseedUrl
+                ? Math.max(baseTimeoutMs, driveseedTimeoutMs)
                 : ((isShortlinkResolveUrl || isProviderArchiveResolveUrl)
                     ? Math.max(baseTimeoutMs, isProviderArchiveResolveUrl ? providerArchiveTimeoutMs : shortlinkTimeoutMs)
                     : baseTimeoutMs);
@@ -1120,7 +1120,7 @@ app.get('/resolve/httpstreaming/:url', resolveRateLimiter, async (req, res) => {
             finalUrl = await pendingRequest;
 
             if (finalUrl) {
-                // Handle case where finalUrl might be an object from UHDMovies resolver that has .url property
+                // Handle case where finalUrl might be an object from DriveSeed resolver that has .url property
                 let cacheUrl;
                 if (finalUrl && typeof finalUrl === 'object' && finalUrl.url) {
                     cacheUrl = finalUrl.url;
@@ -1135,7 +1135,7 @@ app.get('/resolve/httpstreaming/:url', resolveRateLimiter, async (req, res) => {
         }
 
         if (finalUrl) {
-            // Handle case where finalUrl might be an object (e.g., from UHDMovies resolver)
+            // Handle case where finalUrl might be an object (e.g., from DriveSeed resolver)
             let redirectUrl;
             if (typeof finalUrl === 'object' && finalUrl.url) {
                 redirectUrl = finalUrl.url;

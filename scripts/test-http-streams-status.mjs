@@ -8,11 +8,8 @@ import 'dotenv/config';
 import { getCineDozeStreams } from '../lib/http-streams.js';
 import { get4KHDHubStreams } from '../lib/http-streams.js';
 import { getHDHub4uStreams } from '../lib/http-streams.js';
-import { getMKVCinemasStreams } from '../lib/http-streams.js';
 import { getVixSrcStreams } from '../lib/http-streams.js';
 import { getMalluMvStreams } from '../lib/http-streams.js';
-import { getMoviesModStreams } from '../lib/http-streams.js';
-import { getMoviesLeechStreams } from '../lib/http-streams.js';
 import { getAnimeFlixStreams } from '../lib/http-streams.js';
 import { resolveHttpStreamUrl } from '../lib/http-streams/resolvers/http-resolver.js';
 import { validateSeekableUrl } from '../lib/http-streams/utils/validation.js';
@@ -59,14 +56,6 @@ const PROVIDERS = [
     type: 'movie',
   },
   {
-    name: 'MKVCinemas',
-    fn: getMKVCinemasStreams,
-    testId: 'tt3566834',       // A Minecraft Movie (2025)
-    testTitle: 'A Minecraft Movie',
-    idType: 'imdb',
-    type: 'movie',
-  },
-  {
     name: 'VixSrc',
     fn: getVixSrcStreams,
     testId: '157336',          // Interstellar — TMDB ID (VixSrc requires TMDB)
@@ -79,22 +68,6 @@ const PROVIDERS = [
     fn: getMalluMvStreams,
     testId: 'tt3566834',       // A Minecraft Movie (2025)
     testTitle: 'A Minecraft Movie',
-    idType: 'imdb',
-    type: 'movie',
-  },
-  {
-    name: 'MoviesMod',
-    fn: getMoviesModStreams,
-    testId: 'tt3566834',       // A Minecraft Movie (2025)
-    testTitle: 'A Minecraft Movie',
-    idType: 'imdb',
-    type: 'movie',
-  },
-  {
-    name: 'MoviesLeech',
-    fn: getMoviesLeechStreams,
-    testId: 'tt39255646',      // Thaai Kizhavi (2026) — confirmed on site homepage
-    testTitle: 'Thaai Kizhavi',
     idType: 'imdb',
     type: 'movie',
   },

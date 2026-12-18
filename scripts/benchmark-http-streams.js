@@ -17,7 +17,6 @@ import { fileURLToPath } from 'url';
 
 import { get4KHDHubStreams } from '../lib/http-streams/providers/4khdhub/streams.js';
 import { getHDHub4uStreams } from '../lib/http-streams/providers/hdhub4u/streams.js';
-import { getMKVCinemasStreams } from '../lib/http-streams/providers/mkvcinemas/streams.js';
 import { getCineDozeStreams } from '../lib/http-streams/providers/cinedoze/streams.js';
 import { getMalluMvStreams } from '../lib/http-streams/providers/mallumv/streams.js';
 import { getVixSrcStreams } from '../lib/http-streams/providers/vixsrc/streams.js';
@@ -46,7 +45,6 @@ const SERIES = {
 const PROVIDERS = [
   { name: '4KHDHub',        fn: get4KHDHubStreams,        tests: ['movie'] },
   { name: 'HDHub4u',        fn: getHDHub4uStreams,        tests: ['movie'] },
-  { name: 'MKVCinemas',     fn: getMKVCinemasStreams,      tests: ['movie'] },
   { name: 'CineDoze',       fn: getCineDozeStreams,        tests: ['movie'] },
   { name: 'MalluMv',        fn: getMalluMvStreams,         tests: ['movie'] },
   { name: 'VixSrc',         fn: getVixSrcStreams,          tests: ['movie', 'series'] },

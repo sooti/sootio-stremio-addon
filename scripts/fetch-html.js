@@ -18,5 +18,3 @@ async function fetch(url, name) {
 
 await fetch('https://mallumv.life/search.php?q=Inception', 'MalluMv');
 await fetch('https://cinedoze.tv/search/Inception/', 'CineDoze');
-await fetch('https://mkvcinemas.ph/?s=Inception', 'MKVCinemas');
-await fetch('https://moviesleech.link/?s=Inception', 'MoviesLeech');

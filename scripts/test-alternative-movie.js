@@ -3,7 +3,6 @@
 import 'dotenv/config';
 import { getMalluMvStreams } from '../lib/http-streams/providers/mallumv/streams.js';
 import { getCineDozeStreams } from '../lib/http-streams/providers/cinedoze/streams.js';
-import { getMoviesLeechStreams } from '../lib/http-streams/providers/moviesleech/streams.js';
 
 const ALT_MOVIE = {
     tmdbId: '550',  // Fight Club
@@ -32,4 +31,3 @@ async function test(name, fn) {
 
 await test('MalluMv', getMalluMvStreams);
 await test('CineDoze', getCineDozeStreams);
-await test('MoviesLeech', getMoviesLeechStreams);

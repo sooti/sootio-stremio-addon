@@ -1,17 +1,11 @@
 #!/usr/bin/env node
 /**
- * Test script for new HTTP stream providers: MoviesMod, MoviesLeech, AnimeFlix
+ * Test script for the AnimeFlix HTTP stream provider.
  * Tests search, page parsing, and link extraction.
  */
 
-import { getMoviesModStreams } from '../lib/http-streams/providers/moviesmod/streams.js';
-import { getMoviesLeechStreams } from '../lib/http-streams/providers/moviesleech/streams.js';
 import { getAnimeFlixStreams } from '../lib/http-streams/providers/animeflix/streams.js';
 
-// Inception - classic movie, available on MoviesMod
-const TEST_MOVIESMOD_IMDB = 'tt1375666';
-// Pushpa 2 - Bollywood, available on MoviesLeech
-const TEST_MOVIESLEECH_IMDB = 'tt15441026';
 // Demon Slayer: Kimetsu no Yaiba (TV series) - available on AnimeFlix
 const TEST_ANIMEFLIX_IMDB = 'tt9335498';
 
@@ -47,20 +41,12 @@ async function testProvider(name, fn, imdbId, type = 'movie', season = null, epi
 async function main() {
     console.log('Testing new HTTP stream providers...\n');
 
-    // Test MoviesMod with Inception
-    const moviesmodStreams = await testProvider('MoviesMod', getMoviesModStreams, TEST_MOVIESMOD_IMDB, 'movie');
-
-    // Test MoviesLeech with Pushpa 2
-    const moviesleechStreams = await testProvider('MoviesLeech', getMoviesLeechStreams, TEST_MOVIESLEECH_IMDB, 'movie');
-
     // Test AnimeFlix with Demon Slayer (series, S1E1)
     const animeflixStreams = await testProvider('AnimeFlix', getAnimeFlixStreams, TEST_ANIMEFLIX_IMDB, 'series', 1, 1);
 
     console.log(`\n${'='.repeat(60)}`);
     console.log('SUMMARY');
     console.log(`${'='.repeat(60)}`);
-    console.log(`MoviesMod:    ${moviesmodStreams.length} streams`);
-    console.log(`MoviesLeech:  ${moviesleechStreams.length} streams`);
     console.log(`AnimeFlix:    ${animeflixStreams.length} streams`);
 }
 

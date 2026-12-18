@@ -22,7 +22,7 @@
 - **7 Debrid Providers**: Real-Debrid, All-Debrid, TorBox, Premiumize, OffCloud, Debrid-Link, Debrider.app
 - **14 Torrent Scrapers**: Jackett, Zilean, Torrentio, Comet, StremThru, Bitmagnet, Snowfl, 1337x, BTDigg, MagnetDL, TorrentGalaxy, Torrent9, Wolfmax4K, BluDV
 - **Usenet Support**: Full Newznab + SABnzbd integration with progressive streaming
-- **HTTP Streaming**: 4KHDHub, UHDMovies with PixelDrain/Google Drive support
+- **HTTP Streaming**: 4KHDHub and other HTTP providers with PixelDrain/Google Drive support
 - **Personal Cloud**: Home media server integration with fuzzy matching
 
 ### 🧠 Intelligent Stream Prioritization
@@ -401,9 +401,9 @@ See `.env.example` for 100+ additional configuration options including:
 | StremThru | Premium | Multi | Premium service |
 | Bitmagnet | Self-hosted | Multi | DHT crawler |
 
-### HTTP Streaming (2)
+### HTTP Streaming
 - **4KHDHub**: PixelDrain, Google Drive/Workers.dev links
-- **UHDMovies**: Direct HTTP streams with multi-quality support
+- **Vadapav** (dormant/disabled): upstream vadapav.mov DNS is dead since Nov 2026 (apex has no A/AAAA; www/api NXDOMAIN). Included in the default `DISABLED_HTTP_PROVIDERS` kill-switch; the provider/relay code is kept for a possible return.
 
 ### Usenet
 - **Newznab**: Multi-indexer support with category-based search
@@ -551,7 +551,6 @@ sootio-stremio-addon/
 │   │   ├── filter-torrents.js  # Quality filtering
 │   │   └── ...
 │   ├── http-streams.js         # 4KHDHub integration
-│   ├── uhdmovies.js           # UHDMovies integration
 │   ├── usenet.js              # Usenet orchestration
 │   ├── newznab.js             # Newznab indexer support
 │   ├── sabnzbd.js             # SABnzbd integration

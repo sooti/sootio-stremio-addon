@@ -3,10 +3,9 @@ import assert from 'node:assert/strict';
 import { isCloudflareChallenge } from '../lib/http-streams/utils/cloudflare.js';
 import { rewriteDeadHubcloudUrl } from '../lib/http-streams/utils/hubcloud-hosts.js';
 import { isLikelyPostPageUrl } from '../lib/http-streams/utils/parsing.js';
-import { isMkvCinemasHost, isForeignSitePage } from '../lib/http-streams/providers/mkvcinemas/search.js';
 import flaresolverrManager, { computeMaxConcurrent } from '../lib/util/flaresolverr-manager.js';
 
-// Shape of the current CF interstitial served by moviesmod.army / moviesleech.bar:
+// Shape of the current CF interstitial served by Cloudflare-gated provider sites:
 // only the lowercase script host names Cloudflare.
 const CF_PAGE = '<!DOCTYPE html><html lang="en-US"><head><title>Just a moment...</title>'
     + '<meta http-equiv="refresh" content="360"></head><body><div class="main-wrapper">'
@@ -81,15 +80,6 @@ test('isLikelyPostPageUrl skips uploads/attachments that reuse the post slug', (
     assert.equal(isLikelyPostPageUrl('garbage'), false);
 });
 
-test('isMkvCinemasHost accepts mirrors and rejects off-site redirect targets', () => {
-    for (const url of ['https://mkvcinemas.id/?s=a', 'https://mkvcinemas.hn/post/', 'https://new.mkvcinemas.diy/', 'https://mkvcinemas1.cyou/x']) {
-        assert.equal(isMkvCinemasHost(url), true, url);
-    }
-    for (const url of ['https://filmyfly.gift/?s=a', 'https://www.alliance4creativity.com/watch-it-legally/', 'https://mkvcinemas.id.evil.example/', '', null]) {
-        assert.equal(isMkvCinemasHost(url), false, String(url));
-    }
-});
-
 test('solver concurrency is clamped to the per-worker share of the browser pool', () => {
     assert.equal(computeMaxConcurrent(2, 5, 4), 1);
     assert.equal(computeMaxConcurrent(2, 5, 1), 2);
@@ -122,9 +112,3 @@ test('a solver 429 negative-caches: slots are refused until the backoff expires'
     ok.release();
 });
 
-test('isForeignSitePage rejects another site served under an mkvcinemas URL', () => {
-    assert.equal(isForeignSitePage('<html><head><title>Filmyfly The Official Site - South Hindi And Bollywood On Filmy4wap</title>'), true);
-    assert.equal(isForeignSitePage('<title>You searched for interstellar - Mkvcinemas</title>'), false);
-    assert.equal(isForeignSitePage('<title>Mkvcinemas.com | Mkvcinema | Hindi Dubbed Dual Audio Movies and Web Series</title>'), false);
-    assert.equal(isForeignSitePage('<html><body>no title</body></html>'), false);
-});

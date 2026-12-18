@@ -8,9 +8,6 @@ import { getAsiaflixStreams } from '../lib/http-streams/providers/asiaflix/strea
 import { getCineDozeStreams } from '../lib/http-streams/providers/cinedoze/streams.js';
 import { getHDHub4uStreams } from '../lib/http-streams/providers/hdhub4u/streams.js';
 import { getMalluMvStreams } from '../lib/http-streams/providers/mallumv/streams.js';
-import { getMKVCinemasStreams } from '../lib/http-streams/providers/mkvcinemas/streams.js';
-import { getMoviesLeechStreams } from '../lib/http-streams/providers/moviesleech/streams.js';
-import { getMoviesModStreams } from '../lib/http-streams/providers/moviesmod/streams.js';
 import { getVixSrcStreams } from '../lib/http-streams/providers/vixsrc/streams.js';
 import { resolveHttpStreamUrl } from '../lib/http-streams/resolvers/http-resolver.js';
 import { validateSeekableUrl } from '../lib/http-streams/utils/validation.js';
@@ -229,9 +226,6 @@ async function main() {
         { name: 'CineDoze', fn: getCineDozeStreams, useImdbId: false, hasConfigParam: true },
         { name: 'HDHub4u', fn: getHDHub4uStreams, useImdbId: true, hasConfigParam: true },
         { name: 'MalluMv', fn: getMalluMvStreams, useImdbId: false, hasConfigParam: true },
-        { name: 'MKVCinemas', fn: getMKVCinemasStreams, useImdbId: false, hasConfigParam: true },
-        { name: 'MoviesLeech', fn: getMoviesLeechStreams, useImdbId: false, hasConfigParam: true },
-        { name: 'MoviesMod', fn: getMoviesModStreams, useImdbId: false, hasConfigParam: true },
         { name: 'VixSrc', fn: getVixSrcStreams, useImdbId: false, hasConfigParam: false }
     ];
 

@@ -61,9 +61,6 @@ async function main() {
         'CineDoze',
         'HDHub4u',
         'MalluMv',
-        'MKVCinemas',
-        'MoviesLeech',
-        'MoviesMod',
         'VixSrc'
     ];
 

@@ -71,71 +71,9 @@ async function debugCineDoze() {
     }
 }
 
-async function debugMKVCinemas() {
-    console.log('\n=== DEBUG MKVCINEMAS ===');
-    const BASE_URL = 'https://mkvcinemas.ph';
-    const query = 'Inception';
-    const url = `${BASE_URL}/?s=${encodeURIComponent(query)}`;
-
-    console.log('URL:', url);
-    try {
-        const response = await makeRequest(url, { parseHTML: true, timeout: 8000 });
-        const $ = response.document;
-
-        console.log('Response status:', response.status);
-        console.log('Response body length:', response.body?.length || 0);
-
-        const posts = $('article, .post, .entry, .item');
-        console.log('Found post elements:', posts.length);
-
-        if (posts.length > 0) {
-            posts.slice(0, 3).each((_, el) => {
-                const title = $(el).find('h2, h3, a').first().text();
-                console.log('  -', title.substring(0, 80));
-            });
-        }
-    } catch(e) {
-        console.log('ERROR:', e.message);
-    }
-}
-
-async function debugMoviesLeech() {
-    console.log('\n=== DEBUG MOVIESLEECH ===');
-    const BASE_URL = 'https://moviesleech.link';
-    const query = 'Inception';
-    const url = `${BASE_URL}/?s=${encodeURIComponent(query)}`;
-
-    console.log('URL:', url);
-    try {
-        const response = await makeRequest(url, { parseHTML: true, timeout: 8000 });
-        const $ = response.document;
-
-        console.log('Response status:', response.status);
-        console.log('Response body length:', response.body?.length || 0);
-
-        const posts = $('article, .post, .entry, .item');
-        console.log('Found post elements:', posts.length);
-
-        if (posts.length > 0) {
-            posts.slice(0, 3).each((_, el) => {
-                const title = $(el).find('h2, h3, a').first().text();
-                console.log('  -', title.substring(0, 80));
-            });
-        } else {
-            // Check page content
-            const text = $.text().substring(0, 500);
-            console.log('Page text (first 500 chars):', text);
-        }
-    } catch(e) {
-        console.log('ERROR:', e.message);
-    }
-}
-
 async function main() {
     await debugMalluMv();
     await debugCineDoze();
-    await debugMKVCinemas();
-    await debugMoviesLeech();
 }
 
 main().catch(console.error);
